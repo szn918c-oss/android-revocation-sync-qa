@@ -1,6 +1,6 @@
 name: Verify and sync public revocation snapshot (QA)
 on:
-  workflow_dispatch:
+  workflow_dispatch: {}
 permissions:
   contents: write
 concurrency:
@@ -14,7 +14,8 @@ jobs:
       - name: Fetch code
         run: git clone --depth 1 --branch main "https://github.com/${GITHUB_REPOSITORY}.git" work
       - name: Install verifier dependency
-        run: python3 -m pip install --disable-pip-version-check --only-binary=:all: cryptography==50.0.1
+        run: |
+          python3 -m pip install --disable-pip-version-check --only-binary=:all: cryptography==50.0.1
       - name: Test snapshot contract
         working-directory: work
         run: python3 -m unittest -v test_sync
