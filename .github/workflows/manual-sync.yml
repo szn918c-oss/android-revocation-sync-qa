@@ -1,6 +1,8 @@
 name: Verify and sync public revocation snapshot (QA)
 on:
   workflow_dispatch: {}
+  schedule:
+    - cron: '17 * * * *'
 permissions:
   contents: write
 concurrency:
@@ -12,23 +14,26 @@ jobs:
     timeout-minutes: 4
     steps:
       - name: Fetch code
-        run: git clone --depth 1 --branch main "https://github.com/${GITHUB_REPOSITORY}.git" work
+        run: |
+          git clone --depth 1 --branch main "https://github.com/${GITHUB_REPOSITORY}.git" work
+          test "$(git -C work rev-parse HEAD)" = "$GITHUB_SHA"
       - name: Install verifier dependency
         run: |
           python3 -m pip install --disable-pip-version-check --only-binary=:all: cryptography==50.0.1
       - name: Test snapshot contract
         working-directory: work
-        run: python3 -m unittest -v test_sync
+        run: python3 -m unittest -v test_sync test_cache
       - name: Fetch and sign public list
         working-directory: work
         env:
           SNAPSHOT_SIGNING_KEY: ${{ secrets.SNAPSHOT_SIGNING_KEY }}
-        run: python3 sync.py fetch snapshot.json
+        run: python3 sync.py fetch candidate.json
       - name: Publish only the signed public snapshot
         working-directory: work
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          python3 -c "from pathlib import Path; from snapshot_cache import SnapshotCache; c=SnapshotCache(Path('snapshot.json'),bytes.fromhex(Path('public_key.txt').read_text().strip())); print(c.refresh(lambda:Path('candidate.json').read_bytes()))"
           python3 sync.py verify snapshot.json "$(cat public_key.txt)"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
