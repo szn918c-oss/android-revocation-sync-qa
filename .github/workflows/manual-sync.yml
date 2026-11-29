@@ -1,0 +1,38 @@
+name: Verify and sync public revocation snapshot (QA)
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: revocation-sync-qa
+  cancel-in-progress: false
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: Fetch code
+        run: git clone --depth 1 --branch main "https://github.com/${GITHUB_REPOSITORY}.git" work
+      - name: Install verifier dependency
+        run: python3 -m pip install --disable-pip-version-check --only-binary=:all: cryptography==50.0.1
+      - name: Test snapshot contract
+        working-directory: work
+        run: python3 -m unittest -v test_sync
+      - name: Fetch and sign public list
+        working-directory: work
+        env:
+          SNAPSHOT_SIGNING_KEY: ${{ secrets.SNAPSHOT_SIGNING_KEY }}
+        run: python3 sync.py fetch snapshot.json
+      - name: Publish only the signed public snapshot
+        working-directory: work
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 sync.py verify snapshot.json "$(cat public_key.txt)"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add snapshot.json
+          git diff --cached --quiet && exit 0
+          git commit -m "Update verified public status snapshot"
+          gh auth setup-git
+          git push origin HEAD:main
